@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MV Indus — Open Sea</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #05090f;
+        font-family: 'SF Pro Display', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        color: #e9f2fc;
+        user-select: none;
+        touch-action: none;
+      }
+      canvas#webgl {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        cursor: grab;
+      }
+      canvas#webgl.dragging {
+        cursor: grabbing;
+      }
+      #cinemaFade {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: #04070c;
+        opacity: 0;
+      }
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+      #hud.hidden {
+        opacity: 0;
+      }
+      #hud.hidden #settingsPanel {
+        pointer-events: none;
+      }
+      .glass {
+        background: rgba(8, 14, 24, 0.56);
+        border: 1px solid rgba(196, 220, 248, 0.16);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border-radius: 14px;
+        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.32);
+      }
+
+      /* Top-Right Minimal 3-Slider Card (collapses cleanly into tiny faint corner gear icon!) */
+      #settingsPanel {
+        position: fixed;
+        top: 14px;
+        right: 16px;
+        width: 214px;
+        pointer-events: auto;
+        overflow: hidden;
+        transition: width 0.2s ease, border-radius 0.2s ease, opacity 0.2s ease;
+      }
+      #settingsPanel.collapsed {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        opacity: 0.42;
+      }
+      #settingsPanel.collapsed:hover {
+        opacity: 0.95;
+      }
+      #settingsPanel.collapsed #panelBody,
+      #settingsPanel.collapsed #btnRestart {
+        display: none;
+      }
+      #settingsPanel.collapsed .panelHead {
+        height: 100%;
+        background: transparent;
+      }
+      #settingsPanel.collapsed #panelToggle {
+        padding: 0;
+        width: 34px;
+        height: 34px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+      }
+      .panelHead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: rgba(18, 30, 48, 0.52);
+      }
+      #panelToggle {
+        flex: 1;
+        cursor: pointer;
+        border: none;
+        background: transparent;
+        color: #ffe09e;
+        padding: 8px 12px;
+        text-align: left;
+        font: 700 11px/1 'SF Pro Display', Inter, sans-serif;
+        letter-spacing: 0.08em;
+        outline: none;
+      }
+      #panelToggle:hover {
+        background: rgba(28, 44, 68, 0.6);
+      }
+      #btnRestart {
+        cursor: pointer;
+        border: none;
+        background: transparent;
+        color: rgba(220, 236, 250, 0.85);
+        padding: 7px 11px;
+        font-size: 13px;
+        line-height: 1;
+        outline: none;
+      }
+      #btnRestart:hover {
+        color: #ffe09e;
+        background: rgba(28, 44, 68, 0.6);
+      }
+      #panelBody {
+        padding: 10px 12px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+      #panelBody.collapsed {
+        display: none;
+      }
+      .ctrlGroup label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 10.5px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgba(212, 228, 246, 0.85);
+        margin-bottom: 4px;
+      }
+      .ctrlGroup label strong {
+        color: #7ee8ff;
+        font-variant-numeric: tabular-nums;
+      }
+      .sliderRow {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .stepBtn {
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        border: 1px solid rgba(196, 220, 248, 0.22);
+        background: rgba(16, 28, 44, 0.75);
+        color: #e8f2fc;
+        font-weight: 700;
+        cursor: pointer;
+        line-height: 1;
+        outline: none;
+      }
+      .stepBtn:hover {
+        background: rgba(34, 54, 82, 0.9);
+      }
+      .autoBtn {
+        width: 100%;
+        cursor: pointer;
+        padding: 6px 8px;
+        border-radius: 7px;
+        border: 1px solid rgba(196, 220, 248, 0.18);
+        background: rgba(14, 24, 38, 0.65);
+        color: rgba(214, 230, 248, 0.8);
+        font: 700 10px/1.1 'SF Pro Display', Inter, sans-serif;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        outline: none;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+      .autoBtn:hover {
+        background: rgba(28, 46, 70, 0.85);
+      }
+      .autoBtn.active {
+        background: rgba(26, 62, 74, 0.85);
+        border-color: rgba(92, 214, 255, 0.62);
+        color: #8eeeff;
+      }
+      input[type='range'] {
+        flex: 1;
+        width: 100%;
+        accent-color: #5cd6ff;
+        cursor: pointer;
+        margin: 0;
+      }
+      /* Unlabeled continuous 24h sky progress bar */
+      #sunSlider {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 6px;
+        border-radius: 999px;
+        background: linear-gradient(
+          90deg,
+          #13223b 0%,
+          #2c3d62 18%,
+          #f29457 26%,
+          #5eb7f5 42%,
+          #8cd0ff 52%,
+          #e8b366 68%,
+          #eb6d38 78%,
+          #242f54 88%,
+          #13223b 100%
+        );
+        outline: none;
+      }
+      #sunSlider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff6df;
+        border: 2px solid rgba(18, 30, 48, 0.85);
+        box-shadow: 0 0 8px rgba(255, 224, 148, 0.8);
+        cursor: pointer;
+      }
+      #sunSlider::-moz-range-thumb {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff6df;
+        border: 2px solid rgba(18, 30, 48, 0.85);
+        box-shadow: 0 0 8px rgba(255, 224, 148, 0.8);
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="cinemaFade"></div>
+    <div id="hud">
+      <div id="settingsPanel" class="glass">
+        <div class="panelHead">
+          <button id="panelToggle" type="button" title="Hide / Show (H)">⚙ ▴</button>
+          <button id="btnRestart" type="button" title="Reset (R)">↺</button>
+        </div>
+        <div id="panelBody">
+          <div class="sliderRow">
+            <input id="sunSlider" type="range" min="0" max="240" step="1" value="152" />
+          </div>
+
+          <div class="ctrlGroup">
+            <label><span>Flow</span><strong id="flowReadout">1.0×</strong></label>
+            <div class="sliderRow">
+              <button id="flowMinus" class="stepBtn" type="button">−</button>
+              <input id="flowSlider" type="range" min="0" max="250" step="5" value="100" />
+              <button id="flowPlus" class="stepBtn" type="button">+</button>
+            </div>
+          </div>
+
+          <div class="ctrlGroup">
+            <label><span>Waves</span><strong id="roughReadout">65%</strong></label>
+            <div class="sliderRow">
+              <input id="roughSlider" type="range" min="0" max="130" step="5" value="65" />
+            </div>
+          </div>
+
+          <button id="btnAuto" class="autoBtn active" type="button" title="Auto Cruise (P)">Auto</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
